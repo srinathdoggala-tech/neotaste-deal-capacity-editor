@@ -10,11 +10,12 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-143d35?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma 6.12.0](https://img.shields.io/badge/Prisma-6.12.0-143d35?style=flat-square&logo=prisma&logoColor=c9ef5b)](https://www.prisma.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-142a24?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![CI](https://img.shields.io/badge/CI-298%2F298_tests_%2B_19_E2E_passed-65a30d?style=flat-square)](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143)
 [![Prod Audit](https://img.shields.io/badge/npm_audit_--omit%3Ddev-0_vulnerabilities-65a30d?style=flat-square)](docs/SECURITY.md)
 
-[Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup) · [中文文档](README.zh-CN.md)
+[**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup) · [中文文档](README.zh-CN.md)
 
-> **Live deployment status:** Configured for one-click Vercel deployment (`vercel.json`). Connect a PostgreSQL `DATABASE_URL` (e.g., Neon via Vercel Marketplace), run `npm run prisma:migrate:deploy && npm run seed:deals`, and open **`/deals`** for the partner editor. *(Live URL will be linked here once PostgreSQL is provisioned on Vercel.)*
+> **Live deployment:** Deployed on Vercel at **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** (commit `dc7f68f`). Connect a PostgreSQL `DATABASE_URL` in Vercel (e.g., Neon via Vercel Marketplace) and run `npm run prisma:migrate:deploy && npm run seed:deals` to enable persistent partner deal mutations in production.
 
 </div>
 
@@ -195,10 +196,9 @@ curl -i -X PATCH http://localhost:3000/api/deals/<deal-id> \
 | TypeScript | `npm run typecheck` | Passed (0 errors) |
 | Prettier | `npm run format` | Passed (all matched files formatted) |
 | Production dependency audit | `npm audit --omit=dev` | **0 vulnerabilities** |
-| Unit / HTTP / UI tests | `npm test` | **51 passed \| 7 skipped (58 files)** · **208 passed \| 90 skipped (298 tests)** *(DB suites auto-skip when `DATABASE_URL` is unset)* |
-| Production build | `npm run build` | Passed (Next.js 16.4.5 Turbopack) |
-| PostgreSQL integration + concurrency | `DATABASE_URL=... npm test -- --maxWorkers=1` | Configured in [`ci.yml`](.github/workflows/ci.yml) against `postgres:18-alpine` |
-| Playwright E2E | `npm run e2e` | Includes [`e2e/deals.spec.ts`](e2e/deals.spec.ts) (runs in CI) |
+| Unit & PostgreSQL 18 integration tests | `DATABASE_URL=... npm test -- --maxWorkers=1` | **58 passed (58 files) · 298 passed (298 tests)** in [CI run `52575093143`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143) *(local run without DB: 51 passed \| 7 skipped, 208 passed \| 90 skipped)* |
+| Production build | `npm run build` | Passed (Next.js 16.4.5 Turbopack, local + Vercel `READY`) |
+| Playwright E2E + security + demo smoke | `npm run e2e` · `npm run smoke:demo` | **18 passed (E2E) + 1 passed (smoke)** in [CI run `52575093143`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143), including [`e2e/deals.spec.ts`](e2e/deals.spec.ts) |
 
 > **Full dependency audit transparency:** After running `npm audit fix` (which resolved critical `cross-spawn` and moderate `sharp/semver` advisories), **production dependencies have 0 vulnerabilities**. The full audit still lists 7 moderate findings strictly inside the dev-only `typescript-eslint` / `minimatch` chain (`GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`).
 

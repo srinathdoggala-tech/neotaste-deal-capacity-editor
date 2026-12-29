@@ -6,7 +6,7 @@
 
 ## 在线演示
 
-运行应用后打开 `/deals` 即可体验餐厅优惠名额容量编辑器（设置名额上限、暂停/恢复优惠、触发售罄锁定、验证 `Idempotency-Key` 重试与 `409 Conflict` 冲突拦截）。也可打开 `/demo` 选择 Owner、Manager 或 Staff 体验完整的多租户工作台（使用虚构号码 `(416) 555-0103`）。
+打开[在线演示 (`/deals`)](https://neotaste-deal-capacity-editor.vercel.app/deals) 即可体验餐厅优惠名额容量编辑器（设置名额上限、暂停/恢复优惠、触发售罄锁定、验证 `Idempotency-Key` 重试与 `409 Conflict` 冲突拦截）。也可打开 `/demo` 选择 Owner、Manager 或 Staff 体验完整的多租户工作台（使用虚构号码 `(416) 555-0103`）。
 
 演示环境使用虚构的顾客和交易数据。Next.js、TypeScript 和 Tailwind CSS 提供工作台，Auth.js 和服务端 RBAC 检查角色权限，Prisma 6.12.0 和 PostgreSQL 保证租户范围内的查询、收据唯一性和事务核销。 [GitHub 仓库](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [架构](docs/ARCHITECTURE.md) · [部署手册](docs/PUBLIC-DEMO-DEPLOYMENT.md) · [结账截图](docs/issue-75-checkout)
 
