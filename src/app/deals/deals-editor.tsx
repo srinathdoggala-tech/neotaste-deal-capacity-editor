@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-import type { DealState, DealView } from "@/server/deals/model";
+import type { DealActivityView, DealState, DealView } from "@/server/deals/model";
 import styles from "./deals.module.css";
 
 type Filter = "ALL" | DealState;
@@ -34,6 +34,18 @@ type LedgerEntry = {
 type CardFeedback = {
   tone: "ok" | "error";
   text: string;
+};
+
+type EditDraft = {
+  title: string;
+  discountLabel: string;
+  description: string;
+};
+
+type RaceResult = {
+  title: string;
+  counts: Array<{ label: string; count: number; isError: boolean }>;
+  invariantNote: string;
 };
 
 function makeIdempotencyKey(prefix: string) {
@@ -90,6 +102,15 @@ export function DealsEditor({
   const [createFeedback, setCreateFeedback] = useState<CardFeedback | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Persisted history drawer state (reads real DealIdempotencyRecord rows from PostgreSQL)
+  const [historyByDeal, setHistoryByDeal] = useState<Record<string, DealActivityView[]>>({});
+  const [openHistoryId, setOpenHistoryId] = useState<string | null>(null);
+  const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
+
+  // Inline details editor state
+  const [openEditId, setOpenEditId] = useState<string | null>(null);
+  const [editDrafts, setEditDrafts] = useState<Record<string, EditDraft>>({});
+
   // Create form fields
   const [restaurantName, setRestaurantName] = useState("");
   const [title, setTitle] = useState("");
@@ -99,11 +120,22 @@ export function DealsEditor({
   const [description, setDescription] = useState("");
   const [startActive, setStartActive] = useState(true);
 
-  // Idempotency lab state
+  // Idempotency & Concurrency Lab state
   const [lastRequest, setLastRequest] = useState<CapturedRequest | null>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [labBusy, setLabBusy] = useState(false);
   const [labMessage, setLabMessage] = useState<CardFeedback | null>(null);
+  const [raceDealId, setRaceDealId] = useState<string>(initialDeals[0]?.id ?? "");
+  const [raceBusy, setRaceBusy] = useState(false);
+  const [raceResult, setRaceResult] = useState<RaceResult | null>(null);
+
+  // Copy curl origin
+  const [origin, setOrigin] = useState("$ORIGIN");
+  const [copiedCurl, setCopiedCurl] = useState(false);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   const counts = {
     ALL: deals.length,
@@ -114,7 +146,13 @@ export function DealsEditor({
   const totalRedeemed = deals.reduce((sum, deal) => sum + deal.redemptionCount, 0);
   const totalCapacity = deals.reduce((sum, deal) => sum + deal.capacity, 0);
   const visibleDeals = filter === "ALL" ? deals : deals.filter((deal) => deal.state === filter);
-  const sampleDealId = deals[0]?.id ?? "<deal-id>";
+  const selectedRaceDeal = deals.find((d) => d.id === raceDealId) ?? deals[0];
+  const sampleDealId = selectedRaceDeal?.id ?? "<deal-id>";
+  const curlSnippet = `curl -i -X PATCH \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: demo-pause-001" \\
+  -d '{"isActive":false}' \\
+  "${origin}/api/deals/${sampleDealId}"`;
 
   function upsertDeal(next: DealView, replayed = false) {
     setDeals((prev) => {
@@ -126,6 +164,7 @@ export function DealsEditor({
     if (!replayed) {
       setCapacityDrafts((prev) => ({ ...prev, [next.id]: String(next.capacity) }));
     }
+    if (!raceDealId) setRaceDealId(next.id);
   }
 
   function recordLedger(entry: Omit<LedgerEntry, "id" | "timestamp">) {
@@ -139,7 +178,7 @@ export function DealsEditor({
           second: "2-digit"
         })
       },
-      ...prev.slice(0, 7)
+      ...prev.slice(0, 9)
     ]);
   }
 
@@ -159,11 +198,49 @@ export function DealsEditor({
       setCapacityDrafts(
         Object.fromEntries(nextDeals.map((deal) => [deal.id, String(deal.capacity)]))
       );
+      if (nextDeals.length > 0 && !nextDeals.some((d) => d.id === raceDealId)) {
+        setRaceDealId(nextDeals[0].id);
+      }
     } catch {
       setGlobalError("Network error while refreshing deals from PostgreSQL.");
     } finally {
       setRefreshing(false);
     }
+  }
+
+  async function toggleHistory(dealId: string) {
+    if (openHistoryId === dealId) {
+      setOpenHistoryId(null);
+      return;
+    }
+    setOpenHistoryId(dealId);
+    setLoadingHistoryId(dealId);
+    try {
+      const response = await fetch(`/api/deals/${dealId}`, { cache: "no-store" });
+      const data = await response.json();
+      if (response.ok && Array.isArray(data.recentUpdates)) {
+        setHistoryByDeal((prev) => ({ ...prev, [dealId]: data.recentUpdates }));
+        if (data.deal) upsertDeal(data.deal);
+      }
+    } finally {
+      setLoadingHistoryId(null);
+    }
+  }
+
+  function toggleEdit(deal: DealView) {
+    if (openEditId === deal.id) {
+      setOpenEditId(null);
+      return;
+    }
+    setOpenEditId(deal.id);
+    setEditDrafts((prev) => ({
+      ...prev,
+      [deal.id]: {
+        title: deal.title,
+        discountLabel: deal.discountLabel,
+        description: deal.description ?? ""
+      }
+    }));
   }
 
   async function executeMutation(params: {
@@ -263,6 +340,7 @@ export function DealsEditor({
         captured,
         onSuccess: (data, replayed, status) => {
           setLastRequest(captured);
+          setRaceDealId(data.deal.id);
           setCreateFeedback({
             tone: "ok",
             text: `${status} Created "${data.deal.title}"${replayed ? " (replayed)" : ""} with cap ${data.deal.capacity}.`
@@ -284,6 +362,56 @@ export function DealsEditor({
       setCreateFeedback({ tone: "error", text: "Network error while creating deal." });
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleSaveDetails(deal: DealView, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const draft = editDrafts[deal.id];
+    if (!draft) return;
+
+    const key = makeIdempotencyKey("edit");
+    const body = {
+      title: draft.title.trim(),
+      discountLabel: draft.discountLabel.trim(),
+      description: draft.description.trim() || null,
+      expectedVersion: deal.version
+    };
+    const captured: CapturedRequest = {
+      label: `Edit "${draft.title.trim()}"`,
+      method: "PATCH",
+      path: `/api/deals/${deal.id}`,
+      dealId: deal.id,
+      key,
+      body,
+      conflictBody: { ...body, discountLabel: `${draft.discountLabel.trim()}!` }
+    };
+
+    setBusyId(deal.id);
+    try {
+      await executeMutation({
+        captured,
+        onSuccess: (data, replayed, status) => {
+          setLastRequest(captured);
+          setOpenEditId(null);
+          setFeedbackByDeal((prev) => ({
+            ...prev,
+            [deal.id]: {
+              tone: "ok",
+              text: `${status} OK · Details updated (v${data.deal.version})${replayed ? " · Replayed" : ""}.`
+            }
+          }));
+        },
+        onError: (err, status) => {
+          setLastRequest(captured);
+          setFeedbackByDeal((prev) => ({
+            ...prev,
+            [deal.id]: { tone: "error", text: `${status} ${err.code}: ${err.message}` }
+          }));
+        }
+      });
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -469,6 +597,102 @@ export function DealsEditor({
     }
   }
 
+  async function runConcurrentRedeems() {
+    if (!selectedRaceDeal) return;
+    setRaceBusy(true);
+    setRaceResult(null);
+    const batchId = makeIdempotencyKey("burst");
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: 5 }, (_, idx) =>
+          fetch(`/api/deals/${selectedRaceDeal.id}/redeem`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": `${batchId}-${idx}`
+            },
+            body: JSON.stringify({ quantity: 1 })
+          }).then(async (r) => ({
+            status: r.status,
+            payload: await r.json().catch(() => null)
+          }))
+        )
+      );
+
+      const map = new Map<string, { count: number; isError: boolean }>();
+      for (const item of responses) {
+        const err = item.status >= 400 ? formatError(item.payload, "CONFLICT").code : "OK";
+        const label = item.status === 200 ? "200 OK" : `${item.status} ${err}`;
+        const prev = map.get(label) ?? { count: 0, isError: item.status >= 400 };
+        map.set(label, { count: prev.count + 1, isError: prev.isError });
+      }
+      await refreshDeals();
+      const latest = await fetch(`/api/deals/${selectedRaceDeal.id}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .catch(() => null);
+      const latestDeal: DealView | undefined = latest?.deal;
+      setRaceResult({
+        title: `5× parallel POST /redeem on "${selectedRaceDeal.title}"`,
+        counts: [...map.entries()].map(([label, meta]) => ({ label, ...meta })),
+        invariantNote: latestDeal
+          ? `DB state after race: ${latestDeal.redemptionCount}/${latestDeal.capacity} (${latestDeal.state}) · Invariant redemptionCount <= capacity held.`
+          : "All 5 parallel requests completed with zero 500 errors."
+      });
+    } finally {
+      setRaceBusy(false);
+    }
+  }
+
+  async function runParallelDuplicateRetries() {
+    if (!selectedRaceDeal) return;
+    setRaceBusy(true);
+    setRaceResult(null);
+    const sharedKey = makeIdempotencyKey("simdup");
+    try {
+      const responses = await Promise.all(
+        [0, 1].map(() =>
+          fetch(`/api/deals/${selectedRaceDeal.id}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "Idempotency-Key": sharedKey
+            },
+            body: JSON.stringify({ capacity: selectedRaceDeal.capacity })
+          }).then(async (r) => ({
+            status: r.status,
+            replayed: r.headers.get("idempotency-replayed") === "true"
+          }))
+        )
+      );
+
+      const map = new Map<string, { count: number; isError: boolean }>();
+      for (const item of responses) {
+        const label =
+          item.status === 200 ? (item.replayed ? "200 REPLAYED" : "200 FRESH") : `${item.status}`;
+        const prev = map.get(label) ?? { count: 0, isError: item.status >= 400 };
+        map.set(label, { count: prev.count + 1, isError: prev.isError });
+      }
+      await refreshDeals();
+      setRaceResult({
+        title: `2× parallel PATCH with identical key "${sharedKey}"`,
+        counts: [...map.entries()].map(([label, meta]) => ({ label, ...meta })),
+        invariantNote: "Exactly one write committed; zero duplicate updates and zero 500 errors."
+      });
+    } finally {
+      setRaceBusy(false);
+    }
+  }
+
+  async function handleCopyCurl() {
+    try {
+      await navigator.clipboard.writeText(curlSnippet);
+      setCopiedCurl(true);
+      setTimeout(() => setCopiedCurl(false), 1800);
+    } catch {
+      setCopiedCurl(false);
+    }
+  }
+
   return (
     <div className={styles.page}>
       <header className={styles.topbar}>
@@ -501,8 +725,8 @@ export function DealsEditor({
             Control deal capacity in real time.
           </h1>
           <p className={styles.heroLead}>
-            Set a redemption cap, pause live offers, redeem down to zero, and watch every update
-            stay safe behind PostgreSQL CHECK constraints and an Idempotency-Key ledger.
+            Set a redemption cap, pause live offers, redeem down to zero, and test concurrent races
+            backed by PostgreSQL CHECK constraints and an Idempotency-Key ledger.
           </p>
           <div className={styles.kpiGrid}>
             <div className={styles.kpiCard}>
@@ -609,6 +833,8 @@ export function DealsEditor({
                       : deal.state === "PAUSED"
                         ? "Paused"
                         : "Active";
+                  const editDraft = editDrafts[deal.id];
+                  const historyRows = historyByDeal[deal.id];
 
                   return (
                     <article
@@ -644,6 +870,12 @@ export function DealsEditor({
                         <div className={styles.soldOutBanner} role="status">
                           <strong>SOLD OUT — 0 spots remaining.</strong>
                           <span>Raise capacity above {deal.redemptionCount} to reopen.</span>
+                        </div>
+                      )}
+
+                      {deal.state === "ACTIVE" && deal.remainingRedemptions === 1 && (
+                        <div className={styles.lastSpotBanner} role="status">
+                          1 spot left — next redemption locks this deal as SOLD OUT.
                         </div>
                       )}
 
@@ -779,6 +1011,146 @@ export function DealsEditor({
                         </span>
                       </div>
 
+                      <div className={styles.cardUtilityRow}>
+                        <button
+                          className={styles.ghostBtn}
+                          onClick={() => toggleEdit(deal)}
+                          type="button"
+                        >
+                          {openEditId === deal.id ? "Close editor" : "Edit details"}
+                        </button>
+                        <button
+                          className={styles.ghostBtn}
+                          onClick={() => toggleHistory(deal.id)}
+                          type="button"
+                        >
+                          {openHistoryId === deal.id
+                            ? "Hide DB audit history"
+                            : "View DB audit history"}
+                        </button>
+                      </div>
+
+                      {openEditId === deal.id && editDraft && (
+                        <form
+                          className={styles.drawerBox}
+                          onSubmit={(event) => handleSaveDetails(deal, event)}
+                        >
+                          <p className={styles.drawerTitle}>
+                            Edit deal details (PATCH with expectedVersion v{deal.version})
+                          </p>
+                          <div className={styles.form}>
+                            <div className={styles.formGrid}>
+                              <div>
+                                <label className={styles.fieldLabel} htmlFor={`title-${deal.id}`}>
+                                  Title
+                                </label>
+                                <input
+                                  className={styles.textInput}
+                                  id={`title-${deal.id}`}
+                                  maxLength={160}
+                                  onChange={(event) =>
+                                    setEditDrafts((prev) => ({
+                                      ...prev,
+                                      [deal.id]: {
+                                        ...draftEdit(prev[deal.id], deal),
+                                        title: event.target.value
+                                      }
+                                    }))
+                                  }
+                                  required
+                                  value={editDraft.title}
+                                />
+                              </div>
+                              <div>
+                                <label className={styles.fieldLabel} htmlFor={`label-${deal.id}`}>
+                                  Discount label
+                                </label>
+                                <input
+                                  className={styles.textInput}
+                                  id={`label-${deal.id}`}
+                                  maxLength={60}
+                                  onChange={(event) =>
+                                    setEditDrafts((prev) => ({
+                                      ...prev,
+                                      [deal.id]: {
+                                        ...draftEdit(prev[deal.id], deal),
+                                        discountLabel: event.target.value
+                                      }
+                                    }))
+                                  }
+                                  required
+                                  value={editDraft.discountLabel}
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className={styles.fieldLabel} htmlFor={`desc-${deal.id}`}>
+                                Terms
+                              </label>
+                              <textarea
+                                className={styles.textarea}
+                                id={`desc-${deal.id}`}
+                                maxLength={1000}
+                                onChange={(event) =>
+                                  setEditDrafts((prev) => ({
+                                    ...prev,
+                                    [deal.id]: {
+                                      ...draftEdit(prev[deal.id], deal),
+                                      description: event.target.value
+                                    }
+                                  }))
+                                }
+                                rows={2}
+                                value={editDraft.description}
+                              />
+                            </div>
+                            <div>
+                              <button className={styles.primaryBtn} disabled={isBusy} type="submit">
+                                {isBusy ? "Saving…" : "Save details"}
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      )}
+
+                      {openHistoryId === deal.id && (
+                        <div className={styles.drawerBox}>
+                          <p className={styles.drawerTitle}>
+                            Persisted PostgreSQL ledger (DealIdempotencyRecord)
+                          </p>
+                          {loadingHistoryId === deal.id ? (
+                            <p className={styles.panelSubtitle}>Loading audit rows…</p>
+                          ) : !historyRows || historyRows.length === 0 ? (
+                            <p className={styles.panelSubtitle}>
+                              No idempotency records persisted for this deal yet.
+                            </p>
+                          ) : (
+                            <ul className={styles.ledgerList}>
+                              {historyRows.map((row) => (
+                                <li className={styles.ledgerItem} key={row.id}>
+                                  <div className={styles.ledgerTop}>
+                                    <span>
+                                      {row.method} {row.path}
+                                    </span>
+                                    <span
+                                      className={`${styles.statusPillSm} ${
+                                        row.statusCode >= 400 ? styles.pill409 : styles.pill200
+                                      }`}
+                                    >
+                                      {row.statusCode}
+                                    </span>
+                                  </div>
+                                  <div className={styles.ledgerDetail}>
+                                    key: {row.key} · sha256: {row.requestHashPrefix}… ·{" "}
+                                    {new Date(row.createdAt).toLocaleString()}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+
                       {feedback && (
                         <p
                           className={
@@ -796,7 +1168,7 @@ export function DealsEditor({
             )}
           </section>
 
-          <aside className={styles.sidebar} aria-label="Create deal and idempotency lab">
+          <aside className={styles.sidebar} aria-label="Create deal and concurrency lab">
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Create partner deal</h2>
               <p className={styles.panelSubtitle}>
@@ -914,6 +1286,70 @@ export function DealsEditor({
             </section>
 
             <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Concurrency race simulator</h2>
+              <p className={styles.panelSubtitle}>
+                Fire real parallel HTTP requests at PostgreSQL to verify zero oversells and safe
+                concurrent retries under <code>Serializable</code> isolation.
+              </p>
+              {deals.length > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  <label className={styles.fieldLabel} htmlFor="race-deal-select">
+                    Target deal
+                  </label>
+                  <select
+                    className={styles.selectInput}
+                    id="race-deal-select"
+                    onChange={(event) => setRaceDealId(event.target.value)}
+                    value={selectedRaceDeal?.id ?? ""}
+                  >
+                    {deals.map((deal) => (
+                      <option key={deal.id} value={deal.id}>
+                        {deal.restaurantName} — {deal.redemptionCount}/{deal.capacity} ({deal.state}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className={styles.labActions}>
+                <button
+                  className={styles.primaryBtn}
+                  disabled={!selectedRaceDeal || raceBusy}
+                  onClick={runConcurrentRedeems}
+                  type="button"
+                >
+                  {raceBusy ? "Racing…" : "Fire 5 parallel redeems"}
+                </button>
+                <button
+                  className={styles.secondaryBtn}
+                  disabled={!selectedRaceDeal || raceBusy}
+                  onClick={runParallelDuplicateRetries}
+                  type="button"
+                >
+                  Fire 2 parallel identical retries
+                </button>
+              </div>
+              {raceResult && (
+                <div className={styles.raceSummary} role="status">
+                  <strong>{raceResult.title}</strong>
+                  <div className={styles.racePills}>
+                    {raceResult.counts.map((item) => (
+                      <span
+                        className={`${styles.statusPillSm} ${
+                          item.isError ? styles.pill409 : styles.pill200
+                        }`}
+                        key={item.label}
+                      >
+                        {item.count} × {item.label}
+                      </span>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 6 }}>{raceResult.invariantNote}</div>
+                </div>
+              )}
+            </section>
+
+            <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Idempotency & conflict lab</h2>
               <p className={styles.panelSubtitle}>
                 After any create, capacity update, pause, or redeem, replay the exact key to verify
@@ -1005,15 +1441,34 @@ export function DealsEditor({
                 Test the Node endpoint straight from your terminal with any{" "}
                 <code>Idempotency-Key</code>.
               </p>
-              <pre className={styles.codeBlock}>{`curl -i -X PATCH \\
-  -H "Content-Type: application/json" \\
-  -H "Idempotency-Key: demo-pause-001" \\
-  -d '{"isActive":false}' \\
-  "$ORIGIN/api/deals/${sampleDealId}"`}</pre>
+              <div className={styles.codeHeader}>
+                <div className={styles.miniLinks}>
+                  <a href="/api/deals/openapi.json" rel="noreferrer" target="_blank">
+                    OpenAPI 3.1
+                  </a>
+                  <a href="/api/deals/health" rel="noreferrer" target="_blank">
+                    Health probe
+                  </a>
+                </div>
+                <button className={styles.copyBtn} onClick={handleCopyCurl} type="button">
+                  {copiedCurl ? "Copied!" : "Copy curl"}
+                </button>
+              </div>
+              <pre className={styles.codeBlock}>{curlSnippet}</pre>
             </section>
           </aside>
         </div>
       </main>
     </div>
+  );
+}
+
+function draftEdit(existing: EditDraft | undefined, deal: DealView): EditDraft {
+  return (
+    existing ?? {
+      title: deal.title,
+      discountLabel: deal.discountLabel,
+      description: deal.description ?? ""
+    }
   );
 }

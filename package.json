@@ -22,6 +22,7 @@
     "prisma:validate": "prisma validate",
     "seed:demo": "node --experimental-strip-types scripts/seed-demo.ts",
     "seed:deals": "node --experimental-strip-types scripts/seed-deals.ts",
+    "verify:concurrency": "node scripts/verify-concurrency.mjs",
     "provision:demo-pool": "node --experimental-strip-types scripts/provision-demo-pool.ts",
     "prune:public-claim-rate-limits": "node --experimental-strip-types scripts/prune-public-claim-rate-limits.ts"
   },

@@ -60,8 +60,34 @@ describe("DealsEditor partner UI", () => {
     expect(html).toContain("SOLD OUT — 0 spots remaining.");
     expect(html).toContain("Pause deal");
     expect(html).toContain("Resume deal");
+    expect(html).toContain("Concurrency race simulator");
+    expect(html).toContain("Fire 5 parallel redeems");
+    expect(html).toContain("View DB audit history");
+    expect(html).toContain("Edit details");
+    expect(html).toContain("OpenAPI 3.1");
+    expect(html).toContain("Health probe");
     expect(html).toContain("Idempotency &amp; conflict lab");
     expect(html).toContain("https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor");
+  });
+
+  it("highlights a last-spot warning when exactly one redemption remains", () => {
+    const html = renderToStaticMarkup(
+      <DealsEditor
+        initialDeals={[
+          makeDeal({
+            id: "d-last",
+            title: "Final Spot Offer",
+            capacity: 25,
+            redemptionCount: 24,
+            remainingRedemptions: 1,
+            utilizationPercent: 96
+          })
+        ]}
+        initialError={null}
+      />
+    );
+
+    expect(html).toContain("1 spot left — next redemption locks this deal as SOLD OUT.");
   });
 
   it("shows an honest PostgreSQL setup alert and empty state when database is offline", () => {

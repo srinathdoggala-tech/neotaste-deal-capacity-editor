@@ -105,7 +105,8 @@ function isCheckConstraintError(error: unknown) {
 }
 
 export function createPrismaDealCapacityStore(db: PrismaClient): DealCapacityStore {
-  const retryingDb = createRetryingTransactionClient(db);
+  // Higher retry bound so high-contention last-spot races converge cleanly to DEAL_SOLD_OUT.
+  const retryingDb = createRetryingTransactionClient(db, 5);
 
   return {
     listDeals() {

@@ -50,10 +50,18 @@ You do **not** need to read all 200+ files. The entire NeoTaste Deal Capacity Ed
 
 1. **Schema & invariants:** [`prisma/schema.prisma`](prisma/schema.prisma) (`RestaurantDeal`, `DealIdempotencyRecord`) + [`migration.sql`](prisma/migrations/20261229172000_add_restaurant_deal_capacity/migration.sql)
 2. **Domain logic & hashing:** [`src/server/deals/model.ts`](src/server/deals/model.ts)
-3. **Transactional service (`Serializable` + `P2034` / `P2002`):** [`src/server/deals/service.ts`](src/server/deals/service.ts)
-4. **Node HTTP routes:** [`src/server/deals/http.ts`](src/server/deals/http.ts), [`/api/deals`](src/app/api/deals/route.ts), [`/api/deals/[dealId]`](src/app/api/deals/%5BdealId%5D/route.ts), [`/api/deals/[dealId]/redeem`](src/app/api/deals/%5BdealId%5D/redeem/route.ts)
-5. **Partner UI:** [`src/app/deals/page.tsx`](src/app/deals/page.tsx), [`src/app/deals/deals-editor.tsx`](src/app/deals/deals-editor.tsx), [`src/app/deals/deals.module.css`](src/app/deals/deals.module.css)
-6. **Tests & E2E:** [`model.test.ts`](src/server/deals/model.test.ts), [`service.test.ts`](src/server/deals/service.test.ts), [`http.test.ts`](src/server/deals/http.test.ts), [`deals-editor.test.tsx`](src/app/deals/deals-editor.test.tsx), [`e2e/deals.spec.ts`](e2e/deals.spec.ts)
+3. **Transactional service (`Serializable` + 5× `P2034` retry / `P2002` recovery):** [`src/server/deals/service.ts`](src/server/deals/service.ts)
+4. **Node HTTP routes, OpenAPI 3.1 & health probe:** [`src/server/deals/http.ts`](src/server/deals/http.ts), [`openapi.ts`](src/server/deals/openapi.ts), [`/api/deals`](src/app/api/deals/route.ts), [`/api/deals/[dealId]`](src/app/api/deals/%5BdealId%5D/route.ts), [`/api/deals/[dealId]/redeem`](src/app/api/deals/%5BdealId%5D/redeem/route.ts), [`/api/deals/health`](src/app/api/deals/health/route.ts), [`/api/deals/openapi.json`](src/app/api/deals/openapi.json/route.ts)
+5. **Partner UI (+ Race Simulator, Audit History, Inline Edit):** [`src/app/deals/page.tsx`](src/app/deals/page.tsx), [`src/app/deals/deals-editor.tsx`](src/app/deals/deals-editor.tsx), [`src/app/deals/deals.module.css`](src/app/deals/deals.module.css)
+6. **Tests, E2E & CLI concurrency probe:** [`model.test.ts`](src/server/deals/model.test.ts), [`service.test.ts`](src/server/deals/service.test.ts), [`http.test.ts`](src/server/deals/http.test.ts), [`deals-editor.test.tsx`](src/app/deals/deals-editor.test.tsx), [`e2e/deals.spec.ts`](e2e/deals.spec.ts), [`scripts/verify-concurrency.mjs`](scripts/verify-concurrency.mjs)
+
+### What Makes This Stand Out
+
+- **Interactive Concurrency Race Simulator** right inside `/deals`: click **Fire 5 parallel redeems** or **Fire 2 parallel identical retries** to watch live HTTP calls race against PostgreSQL `Serializable` transactions — exact status breakdown, zero oversells, zero `500`s.
+- **Persisted DB Audit History Drawer**: click **View DB audit history** on any deal card to inspect real `DealIdempotencyRecord` rows (`method`, `path`, `statusCode`, `key`, SHA-256 hash prefix, timestamp) surviving hard refreshes.
+- **Inline Deal Editing + Last-Spot Guard**: edit title, discount label, and terms with `expectedVersion` optimistic concurrency (`409 VERSION_CONFLICT`), plus an amber **1 spot left** warning before `SOLD OUT` locks in.
+- **Production API Contract & Probes**: [`OpenAPI 3.1 JSON`](https://neotaste-deal-capacity-editor.vercel.app/api/deals/openapi.json), [`/api/deals/health`](https://neotaste-deal-capacity-editor.vercel.app/api/deals/health) (live DB latency + row counts), `X-Request-Id` correlation headers, `X-Content-Type-Options: nosniff`, and a one-click **Copy curl** snippet using the live origin.
+- **Reproducible CLI Stress Test**: run `BASE_URL=https://neotaste-deal-capacity-editor.vercel.app npm run verify:concurrency` to fire 10 parallel last-spot redeems, 5 parallel identical retries, and 5 parallel conflicting payloads against an isolated test deal.
 
 ---
 
@@ -170,6 +178,8 @@ All routes explicitly run on `runtime = "nodejs"` with `dynamic = "force-dynamic
 
 | Endpoint | Purpose | Required Header | Key Status Codes |
 | --- | --- | --- | --- |
+| `GET /api/deals/health` | Database readiness probe with deal/ledger counts & latency | — | `200`, `503` |
+| `GET /api/deals/openapi.json` | Machine-readable OpenAPI 3.1 contract | — | `200` |
 | `GET /api/deals` | List all deals with derived `state`, `remainingRedemptions`, `utilizationPercent` | — | `200`, `503` (DB offline) |
 | `POST /api/deals` | Create a new partner deal | `Idempotency-Key` | `201`, `400`, `409` (key conflict), `413` |
 | `GET /api/deals/[dealId]` | Fetch one deal plus recent idempotency ledger records | — | `200`, `404` |

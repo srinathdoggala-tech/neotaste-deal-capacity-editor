@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 
@@ -5,7 +6,10 @@ import { DealDomainError, IdempotencyKeyRequiredError, normalizeIdempotencyKey }
 import type { DealCapacityService } from "./service";
 
 const MAX_BODY_BYTES = 16_384;
-const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+const BASE_RESPONSE_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff"
+};
 
 class PayloadTooLargeError extends Error {
   constructor() {
@@ -19,15 +23,39 @@ class MalformedJsonError extends Error {
   }
 }
 
-function jsonResponse(body: unknown, status: number, extraHeaders: Record<string, string> = {}) {
+function resolveRequestId(request?: Request) {
+  const incoming = request?.headers.get("x-request-id")?.trim();
+  if (incoming && /^[A-Za-z0-9._-]{1,64}$/.test(incoming)) {
+    return incoming;
+  }
+  return randomUUID();
+}
+
+function jsonResponse(
+  body: unknown,
+  status: number,
+  extraHeaders: Record<string, string> = {},
+  requestId: string = randomUUID()
+) {
   return Response.json(body, {
     status,
-    headers: { ...NO_STORE_HEADERS, ...extraHeaders }
+    headers: { ...BASE_RESPONSE_HEADERS, "X-Request-Id": requestId, ...extraHeaders }
   });
 }
 
-function errorResponse(status: number, code: string, message: string, details?: unknown) {
-  return jsonResponse({ error: { code, message, ...(details ? { details } : {}) } }, status);
+function errorResponse(
+  status: number,
+  code: string,
+  message: string,
+  requestId: string,
+  details?: unknown
+) {
+  return jsonResponse(
+    { error: { code, message, requestId, ...(details ? { details } : {}) } },
+    status,
+    {},
+    requestId
+  );
 }
 
 function isDatabaseUnavailableError(error: unknown) {
@@ -43,21 +71,22 @@ function isDatabaseUnavailableError(error: unknown) {
   return false;
 }
 
-function mapError(error: unknown) {
+function mapError(error: unknown, requestId: string) {
   if (error instanceof DealDomainError) {
-    return errorResponse(error.statusCode, error.code, error.message);
+    return errorResponse(error.statusCode, error.code, error.message, requestId);
   }
   if (error instanceof PayloadTooLargeError) {
-    return errorResponse(413, "PAYLOAD_TOO_LARGE", error.message);
+    return errorResponse(413, "PAYLOAD_TOO_LARGE", error.message, requestId);
   }
   if (error instanceof MalformedJsonError) {
-    return errorResponse(400, "INVALID_JSON", error.message);
+    return errorResponse(400, "INVALID_JSON", error.message, requestId);
   }
   if (error instanceof ZodError) {
     return errorResponse(
       400,
       "VALIDATION_ERROR",
       error.issues[0]?.message ?? "Check the request fields.",
+      requestId,
       error.issues.map((issue) => ({
         path: issue.path.join("."),
         message: issue.message
@@ -68,10 +97,11 @@ function mapError(error: unknown) {
     return errorResponse(
       503,
       "DATABASE_UNAVAILABLE",
-      "PostgreSQL is unavailable or migrations have not been applied yet."
+      "PostgreSQL is unavailable or migrations have not been applied yet.",
+      requestId
     );
   }
-  return errorResponse(500, "INTERNAL_ERROR", "The request could not be completed.");
+  return errorResponse(500, "INTERNAL_ERROR", "The request could not be completed.", requestId);
 }
 
 function checkOriginIfPresent(request: Request) {
@@ -157,18 +187,25 @@ function stripIdempotencyKey(body: Record<string, unknown>) {
 
 export function createDealsCollectionHandlers(service: DealCapacityService) {
   return {
-    async GET() {
+    async GET(request?: Request) {
+      const requestId = resolveRequestId(request);
       try {
         const deals = await service.listDeals();
-        return jsonResponse({ deals }, 200);
+        return jsonResponse({ deals }, 200, {}, requestId);
       } catch (error) {
-        return mapError(error);
+        return mapError(error, requestId);
       }
     },
 
     async POST(request: Request) {
+      const requestId = resolveRequestId(request);
       if (!checkOriginIfPresent(request)) {
-        return errorResponse(403, "CSRF_VALIDATION_FAILED", "The request origin is invalid.");
+        return errorResponse(
+          403,
+          "CSRF_VALIDATION_FAILED",
+          "The request origin is invalid.",
+          requestId
+        );
       }
       try {
         const body = await readBoundedJson(request);
@@ -177,12 +214,17 @@ export function createDealsCollectionHandlers(service: DealCapacityService) {
           stripIdempotencyKey(body) as Parameters<DealCapacityService["createDeal"]>[0],
           key
         );
-        return jsonResponse(result.body, result.statusCode, {
-          "Idempotency-Key": result.idempotencyKey,
-          "Idempotency-Replayed": String(result.replayed)
-        });
+        return jsonResponse(
+          result.body,
+          result.statusCode,
+          {
+            "Idempotency-Key": result.idempotencyKey,
+            "Idempotency-Replayed": String(result.replayed)
+          },
+          requestId
+        );
       } catch (error) {
-        return mapError(error);
+        return mapError(error, requestId);
       }
     }
   };
@@ -190,19 +232,26 @@ export function createDealsCollectionHandlers(service: DealCapacityService) {
 
 export function createDealItemHandlers(service: DealCapacityService) {
   return {
-    async GET(_request: Request, context: { params: Promise<{ dealId: string }> }) {
+    async GET(request: Request, context: { params: Promise<{ dealId: string }> }) {
+      const requestId = resolveRequestId(request);
       try {
         const { dealId } = await context.params;
         const detail = await service.getDeal(dealId);
-        return jsonResponse(detail, 200);
+        return jsonResponse(detail, 200, {}, requestId);
       } catch (error) {
-        return mapError(error);
+        return mapError(error, requestId);
       }
     },
 
     async PATCH(request: Request, context: { params: Promise<{ dealId: string }> }) {
+      const requestId = resolveRequestId(request);
       if (!checkOriginIfPresent(request)) {
-        return errorResponse(403, "CSRF_VALIDATION_FAILED", "The request origin is invalid.");
+        return errorResponse(
+          403,
+          "CSRF_VALIDATION_FAILED",
+          "The request origin is invalid.",
+          requestId
+        );
       }
       try {
         const { dealId } = await context.params;
@@ -213,12 +262,17 @@ export function createDealItemHandlers(service: DealCapacityService) {
           stripIdempotencyKey(body) as Parameters<DealCapacityService["updateDeal"]>[1],
           key
         );
-        return jsonResponse(result.body, result.statusCode, {
-          "Idempotency-Key": result.idempotencyKey,
-          "Idempotency-Replayed": String(result.replayed)
-        });
+        return jsonResponse(
+          result.body,
+          result.statusCode,
+          {
+            "Idempotency-Key": result.idempotencyKey,
+            "Idempotency-Replayed": String(result.replayed)
+          },
+          requestId
+        );
       } catch (error) {
-        return mapError(error);
+        return mapError(error, requestId);
       }
     }
   };
@@ -227,8 +281,14 @@ export function createDealItemHandlers(service: DealCapacityService) {
 export function createDealRedeemHandlers(service: DealCapacityService) {
   return {
     async POST(request: Request, context: { params: Promise<{ dealId: string }> }) {
+      const requestId = resolveRequestId(request);
       if (!checkOriginIfPresent(request)) {
-        return errorResponse(403, "CSRF_VALIDATION_FAILED", "The request origin is invalid.");
+        return errorResponse(
+          403,
+          "CSRF_VALIDATION_FAILED",
+          "The request origin is invalid.",
+          requestId
+        );
       }
       try {
         const { dealId } = await context.params;
@@ -239,12 +299,17 @@ export function createDealRedeemHandlers(service: DealCapacityService) {
           stripIdempotencyKey(body) as Parameters<DealCapacityService["redeemDeal"]>[1],
           key
         );
-        return jsonResponse(result.body, result.statusCode, {
-          "Idempotency-Key": result.idempotencyKey,
-          "Idempotency-Replayed": String(result.replayed)
-        });
+        return jsonResponse(
+          result.body,
+          result.statusCode,
+          {
+            "Idempotency-Key": result.idempotencyKey,
+            "Idempotency-Replayed": String(result.replayed)
+          },
+          requestId
+        );
       } catch (error) {
-        return mapError(error);
+        return mapError(error, requestId);
       }
     }
   };

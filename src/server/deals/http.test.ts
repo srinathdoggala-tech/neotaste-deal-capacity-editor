@@ -118,6 +118,8 @@ describe("deal capacity HTTP handlers", () => {
     expect(cli.status).toBe(200);
     expect(cli.headers.get("idempotency-replayed")).toBe("true");
     expect(cli.headers.get("cache-control")).toBe("no-store");
+    expect(cli.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(cli.headers.get("x-request-id")).toBeTruthy();
   });
 
   it("maps oversized JSON to 413, conflicts to 409, and DB failures to safe 503", async () => {
@@ -164,5 +166,16 @@ describe("deal capacity HTTP handlers", () => {
     );
     expect(conflict.status).toBe(409);
     expect(await conflict.json()).toMatchObject({ error: { code: "IDEMPOTENCY_KEY_CONFLICT" } });
+  });
+
+  it("exposes a valid OpenAPI 3.1 document describing all deal endpoints", async () => {
+    const { dealCapacityOpenApi } = await import("./openapi");
+    expect(dealCapacityOpenApi.openapi).toBe("3.1.0");
+    expect(Object.keys(dealCapacityOpenApi.paths)).toEqual([
+      "/api/deals/health",
+      "/api/deals",
+      "/api/deals/{dealId}",
+      "/api/deals/{dealId}/redeem"
+    ]);
   });
 });
