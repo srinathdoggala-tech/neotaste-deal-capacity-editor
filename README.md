@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/badge/CI-298%2F298_tests_%2B_19_E2E_passed-65a30d?style=flat-square)](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143)
 [![Prod Audit](https://img.shields.io/badge/npm_audit_--omit%3Ddev-0_vulnerabilities-65a30d?style=flat-square)](docs/SECURITY.md)
 
-[**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup) · [中文文档](README.zh-CN.md)
+[**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup)
 
 > **Live deployment:** Deployed on Vercel at **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** (commit `dc7f68f`). Connect a PostgreSQL `DATABASE_URL` in Vercel (e.g., Neon via Vercel Marketplace) and run `npm run prisma:migrate:deploy && npm run seed:deals` to enable persistent partner deal mutations in production.
 
