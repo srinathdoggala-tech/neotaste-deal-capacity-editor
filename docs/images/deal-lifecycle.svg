@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 300" width="1120" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">Derived Restaurant Deal State Machine</title>
+  <desc>State transitions between ACTIVE, PAUSED, and SOLD_OUT derived purely from isActive, redemptionCount, and capacity.</desc>
+  <defs>
+    <marker id="arrDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#142a24"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+    </marker>
+    <marker id="arrCoral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+
+  <rect width="1120" height="300" rx="20" fill="#f7f8f5"/>
+  <rect x="16" y="16" width="1088" height="268" rx="14" fill="#ffffff" stroke="#d5ddd6" stroke-width="1.5"/>
+
+  <text x="44" y="52" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8" fill="#4b6159">DERIVED STATE MODEL · ZERO DRIFT</text>
+  <text x="44" y="78" font-family="ui-sans-serif, system-ui, sans-serif" font-size="19" font-weight="700" fill="#142a24">State is computed from (isActive, redemptionCount, capacity) — never stored redundantly</text>
+
+  <!-- ACTIVE -->
+  <rect x="64" y="128" width="248" height="106" rx="16" fill="#e9f9bf" stroke="#7aa617" stroke-width="2"/>
+  <circle cx="94" cy="158" r="7" fill="#143d35"/>
+  <text x="110" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#143d35">ACTIVE</text>
+  <text x="86" y="191" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#2c4a12">isActive = true</text>
+  <text x="86" y="211" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#2c4a12">redemptionCount &lt; capacity</text>
+
+  <!-- PAUSED -->
+  <rect x="436" y="128" width="248" height="106" rx="16" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <circle cx="466" cy="158" r="7" fill="#d97706"/>
+  <text x="482" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#92400e">PAUSED</text>
+  <text x="458" y="191" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#78350f">isActive = false</text>
+  <text x="458" y="211" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" fill="#78350f">Keeps isSoldOut flag if full</text>
+
+  <!-- SOLD_OUT -->
+  <rect x="808" y="128" width="248" height="106" rx="16" fill="#142a24" stroke="#142a24" stroke-width="2"/>
+  <circle cx="838" cy="158" r="7" fill="#ff7a59"/>
+  <text x="854" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#ffffff">SOLD OUT</text>
+  <text x="830" y="191" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#e5ece8">isActive = true</text>
+  <text x="830" y="211" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#ff9e85">redemptionCount == capacity</text>
+
+  <!-- ACTIVE <-> PAUSED -->
+  <path d="M 312 162 L 432 162" fill="none" stroke="#b45309" stroke-width="2.2" marker-end="url(#arrAmber)"/>
+  <text x="372" y="152" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#92400e">isActive: false</text>
+
+  <path d="M 436 198 L 316 198" fill="none" stroke="#142a24" stroke-width="2.2" marker-end="url(#arrDark)"/>
+  <text x="376" y="216" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#142a24">resume (&lt; cap)</text>
+
+  <!-- PAUSED <-> SOLD_OUT -->
+  <path d="M 684 162 L 804 162" fill="none" stroke="#b91c1c" stroke-width="2.2" marker-end="url(#arrCoral)"/>
+  <text x="744" y="152" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#991b1b">resume (still full)</text>
+
+  <path d="M 808 198 L 688 198" fill="none" stroke="#b45309" stroke-width="2.2" marker-end="url(#arrAmber)"/>
+  <text x="748" y="216" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#92400e">isActive: false</text>
+
+  <!-- ACTIVE <-> SOLD_OUT arcs -->
+  <path d="M 188 128 C 188 86, 932 86, 932 124" fill="none" stroke="#b91c1c" stroke-width="2" marker-end="url(#arrCoral)"/>
+  <rect x="442" y="92" width="236" height="22" rx="11" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="560" y="107" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#991b1b">redeem hits capacity (409 after)</text>
+
+  <path d="M 932 234 C 932 272, 188 272, 188 238" fill="none" stroke="#142a24" stroke-width="2" marker-end="url(#arrDark)"/>
+  <rect x="442" y="250" width="236" height="22" rx="11" fill="#eef4ee" stroke="#9ec92a"/>
+  <text x="560" y="265" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#143d35">raise capacity &gt; redemptionCount</text>
+</svg>

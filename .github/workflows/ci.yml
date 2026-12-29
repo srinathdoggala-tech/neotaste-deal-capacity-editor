@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/restaurant_promotion_demo?schema=public
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: restaurant_promotion_demo
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d restaurant_promotion_demo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate Prisma client
+        run: npm run prisma:generate
+
+      - name: Validate Prisma schema
+        run: npm run prisma:validate
+
+      - name: Apply database migrations
+        run: npm run prisma:migrate:deploy
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format
+        run: npm run format
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        # Files share one PostgreSQL instance. Concurrency cases still run within their test.
+        run: npm test -- --maxWorkers=1
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser E2E and security review
+        env:
+          AUTH_URL: http://localhost:3100
+          DEMO_PUBLIC_ENTRY: "1"
+          DEMO_LOGIN_ENABLED: "1"
+        run: |
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          export E2E_DEMO_PASSWORD="$(openssl rand -hex 24)"
+          export DEMO_SEED_PASSWORD="$E2E_DEMO_PASSWORD"
+          export DEMO_SEED_DATABASE=restaurant_promotion_demo
+          export DEMO_SEED_CONFIRM=restaurant-demo
+          npm run seed:demo
+          export DEMO_POOL_CONFIRM=restaurant-demo-pool
+          export DEMO_POOL_TARGET=localhost:5432/restaurant_promotion_demo
+          export DEMO_POOL_COUNT=5
+          npm run provision:demo-pool
+          npm run e2e
+          export DEMO_FIXTURES_ONLY=1
+          export DEMO_POOL_COUNT=3
+          npm run provision:demo-pool
+          npm run smoke:demo
+
+      - name: Upload browser artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure
+          path: |
+            output/playwright/results/
+            playwright-report/
+          if-no-files-found: ignore
