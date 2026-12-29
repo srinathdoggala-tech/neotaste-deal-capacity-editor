@@ -21,6 +21,16 @@
 
 ---
 
+## Demo Video (Silent, Plays Inline)
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Silent walkthrough of Deal Capacity Editor: pause, resume, redeem last spot to SOLD OUT, exact retry 200 REPLAYED, conflicting key 409, and raise capacity +5 to reopen" width="100%" />
+</p>
+
+<sub>**19-second silent walkthrough** of the real Next.js UI (no audio): pause → resume → redeem final spot (<code>24/25 → 25/25 SOLD OUT</code>) → retry exact <code>Idempotency-Key</code> (<code>200 REPLAYED</code>) → reuse key with a mutated payload (<code>409 IDEMPOTENCY_KEY_CONFLICT</code>) → raise capacity <code>+5</code> to reopen (<code>25/30 ACTIVE</code>). Recorded with Playwright against the production build; a silent H.264 copy is also stored at <code>docs/images/demo.mp4</code> (0.49 MB).</sub>
+
+---
+
 ## Why This Exists
 
 Partner restaurants adjust special offers to real kitchen capacity. If two tabs pause or redeem the last spot at the same time—or a flaky mobile network retries a request—a naive `UPDATE` double-counts redemptions, silently overwrites state, or oversells the deal.
