@@ -10,12 +10,12 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-143d35?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma 6.12.0](https://img.shields.io/badge/Prisma-6.12.0-143d35?style=flat-square&logo=prisma&logoColor=c9ef5b)](https://www.prisma.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-142a24?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![CI](https://img.shields.io/badge/CI-298%2F298_tests_%2B_19_E2E_passed-65a30d?style=flat-square)](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143)
+[![CI](https://img.shields.io/badge/CI-298%2F298_tests_%2B_19_E2E_passed-65a30d?style=flat-square)](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315)
 [![Prod Audit](https://img.shields.io/badge/npm_audit_--omit%3Ddev-0_vulnerabilities-65a30d?style=flat-square)](docs/SECURITY.md)
 
-[**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup)
+[**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [3-Min Review Guide](#-evaluator-reading-guide-3-minutes) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup)
 
-> **Live deployment:** Deployed on Vercel at **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** (commit `dc7f68f`). Connect a PostgreSQL `DATABASE_URL` in Vercel (e.g., Neon via Vercel Marketplace) and run `npm run prisma:migrate:deploy && npm run seed:deals` to enable persistent partner deal mutations in production.
+> **Live deployment status:** Deployed on Vercel at **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** (public, no Vercel login gate). Attach a PostgreSQL `DATABASE_URL` in Vercel Storage (e.g., Neon) and run `npm run prisma:migrate:deploy && npm run seed:deals` to activate persistent mutations on the live URL. All **298 unit/PostgreSQL 18 integration tests** and **19 Playwright E2E/smoke tests** pass in [CI run `52576461315`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315).
 
 </div>
 
@@ -29,6 +29,21 @@ This project provides:
 
 1. **A focused Partner Deal Capacity Editor (`/deals`)** and **idempotent Node API (`/api/deals*`)** backed by PostgreSQL with hard `CHECK` constraints, `Serializable` transactions, and a replay/conflict-detecting `Idempotency-Key` ledger.
 2. **A full multi-tenant Restaurant Promotion Platform (`/demo`, `/app`, `/login`)** in the same repository demonstrating how the same transactional PostgreSQL discipline scales to Owner/Manager/Staff RBAC, phone-based customer identity, Best Deal checkout, void-preserving audit trails, and honest promotion-linked reporting.
+
+> **Transparency & Provenance:** This repository extends an existing open-source multi-tenant restaurant promotion platform baseline (Next.js, Prisma 6.12.0, Auth.js, RBAC). Everything listed in the **3-Minute Review Guide** below—the `RestaurantDeal` + `DealIdempotencyRecord` PostgreSQL model and `CHECK` constraints, `/api/deals*` idempotent Node API, `/deals` Partner UI + Idempotency Lab, `seed:deals`, all deal unit/integration/E2E tests, diagrams, dependency fixes, and bounded JSON request hardening—was built directly for this NeoTaste assessment.
+
+---
+
+## Evaluator Reading Guide (3 Minutes)
+
+You do **not** need to read all 200+ files. The entire NeoTaste Deal Capacity Editor lives in this cohesive slice:
+
+1. **Schema & invariants:** [`prisma/schema.prisma`](prisma/schema.prisma) (`RestaurantDeal`, `DealIdempotencyRecord`) + [`migration.sql`](prisma/migrations/20261229172000_add_restaurant_deal_capacity/migration.sql)
+2. **Domain logic & hashing:** [`src/server/deals/model.ts`](src/server/deals/model.ts)
+3. **Transactional service (`Serializable` + `P2034` / `P2002`):** [`src/server/deals/service.ts`](src/server/deals/service.ts)
+4. **Node HTTP routes:** [`src/server/deals/http.ts`](src/server/deals/http.ts), [`/api/deals`](src/app/api/deals/route.ts), [`/api/deals/[dealId]`](src/app/api/deals/%5BdealId%5D/route.ts), [`/api/deals/[dealId]/redeem`](src/app/api/deals/%5BdealId%5D/redeem/route.ts)
+5. **Partner UI:** [`src/app/deals/page.tsx`](src/app/deals/page.tsx), [`src/app/deals/deals-editor.tsx`](src/app/deals/deals-editor.tsx), [`src/app/deals/deals.module.css`](src/app/deals/deals.module.css)
+6. **Tests & E2E:** [`model.test.ts`](src/server/deals/model.test.ts), [`service.test.ts`](src/server/deals/service.test.ts), [`http.test.ts`](src/server/deals/http.test.ts), [`deals-editor.test.tsx`](src/app/deals/deals-editor.test.tsx), [`e2e/deals.spec.ts`](e2e/deals.spec.ts)
 
 ---
 
@@ -196,9 +211,9 @@ curl -i -X PATCH http://localhost:3000/api/deals/<deal-id> \
 | TypeScript | `npm run typecheck` | Passed (0 errors) |
 | Prettier | `npm run format` | Passed (all matched files formatted) |
 | Production dependency audit | `npm audit --omit=dev` | **0 vulnerabilities** |
-| Unit & PostgreSQL 18 integration tests | `DATABASE_URL=... npm test -- --maxWorkers=1` | **58 passed (58 files) · 298 passed (298 tests)** in [CI run `52575093143`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143) *(local run without DB: 51 passed \| 7 skipped, 208 passed \| 90 skipped)* |
+| Unit & PostgreSQL 18 integration tests | `DATABASE_URL=... npm test -- --maxWorkers=1` | **58 passed (58 files) · 298 passed (298 tests)** in [CI run `52576461315`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315) *(local run without DB: 51 passed \| 7 skipped, 208 passed \| 90 skipped)* |
 | Production build | `npm run build` | Passed (Next.js 16.4.5 Turbopack, local + Vercel `READY`) |
-| Playwright E2E + security + demo smoke | `npm run e2e` · `npm run smoke:demo` | **18 passed (E2E) + 1 passed (smoke)** in [CI run `52575093143`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52575093143), including [`e2e/deals.spec.ts`](e2e/deals.spec.ts) |
+| Playwright E2E + security + demo smoke | `npm run e2e` · `npm run smoke:demo` | **18 passed (E2E) + 1 passed (smoke)** in [CI run `52576461315`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315), including [`e2e/deals.spec.ts`](e2e/deals.spec.ts) |
 
 > **Full dependency audit transparency:** After running `npm audit fix` (which resolved critical `cross-spawn` and moderate `sharp/semver` advisories), **production dependencies have 0 vulnerabilities**. The full audit still lists 7 moderate findings strictly inside the dev-only `typescript-eslint` / `minimatch` chain (`GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`).
 
@@ -216,6 +231,19 @@ curl -i -X PATCH http://localhost:3000/api/deals/<deal-id> \
 - Concurrent duplicate key insert (`P2002` recovery re-reads committed record and replays cleanly)
 - PostgreSQL `CHECK` constraint rejection of direct SQL oversell writes (`DATABASE_URL` integration suite)
 - Request bounds (`413`), foreign `Origin` blocking (`403`), and safe DB-offline errors (`503` without leaking `DATABASE_URL`)
+
+---
+
+## Key Engineering Trade-offs
+
+- **Why `Serializable` + `P2034` retry + `P2002` recovery instead of `SELECT ... FOR UPDATE`?**
+  It keeps the entire persistence layer strictly typed in Prisma 6.12.0 without raw SQL, works cleanly across both `create` (where no row exists yet to lock) and `update`/`redeem`, and uses PostgreSQL `CHECK` constraints as an unbreakable backstop.
+- **What happens at 1,000 req/s on a single viral deal?**
+  `Serializable` retries can thrash on one hot row. At that scale, replace the hot redemption path with a single atomic parameterized `UPDATE "RestaurantDeal" SET "redemptionCount" = "redemptionCount" + $1 WHERE id = $2 AND "isActive" = true AND "redemptionCount" + $1 <= "capacity" RETURNING *` inside `READ COMMITTED`, optionally fronted by Redis token-bucket pre-checks and a durable queue for burst smoothing.
+- **Why derive `SOLD_OUT` instead of storing it in Postgres?**
+  A stored `SOLD_OUT` enum drifts the moment capacity is raised or two updates interleave. Deriving it from `(isActive, redemptionCount, capacity)` guarantees consistency, while preserving `isSoldOut: true` when a sold-out deal is paused.
+- **Why both `RestaurantDeal.idempotencyKey` and `DealIdempotencyRecord`?**
+  A single column on the deal only remembers the *last* request; a separate append-only ledger lets update #1 replay cleanly even after update #2 has already modified the deal.
 
 ---
 
