@@ -15,7 +15,7 @@
 
 [**Live Demo (`/deals`)**](https://neotaste-deal-capacity-editor.vercel.app/deals) · [Landing Page](https://neotaste-deal-capacity-editor.vercel.app) · [Repository](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor) · [3-Min Review Guide](#-evaluator-reading-guide-3-minutes) · [Data Choices](#-data-choices--concurrency-guarantees) · [API Reference](#-node-api-reference) · [Tests](#-verification--test-matrix) · [Local Setup](#-local-setup)
 
-> **Live deployment status:** Deployed on Vercel at **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** (public, no Vercel login gate). Attach a PostgreSQL `DATABASE_URL` in Vercel Storage (e.g., Neon) and run `npm run prisma:migrate:deploy && npm run seed:deals` to activate persistent mutations on the live URL. All **298 unit/PostgreSQL 18 integration tests** and **19 Playwright E2E/smoke tests** pass in [CI run `52576461315`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315).
+> **Live deployment (PostgreSQL-backed):** **[neotaste-deal-capacity-editor.vercel.app/deals](https://neotaste-deal-capacity-editor.vercel.app/deals)** — public, no login required, connected to **Neon PostgreSQL** with all migrations applied and 4 sample partner deals seeded (including **Bistro Linden** at `24/25` so you can click **Redeem 1 spot** once to trigger **`SOLD OUT`**). All **298 unit/PostgreSQL 18 integration tests** and **19 Playwright E2E/smoke tests** pass in [CI run `52576461315`](https://github.com/srinathdoggala-tech/neotaste-deal-capacity-editor/actions/runs/52576461315).
 
 </div>
 
@@ -61,7 +61,7 @@ You do **not** need to read all 200+ files. The entire NeoTaste Deal Capacity Ed
 
 ## Product Screenshots
 
-> Captured with Playwright against the compiled Next.js 16 production build (`next build && next start`). For `/deals`, API calls were fulfilled with the deterministic fixtures from [`scripts/seed-deals.ts`](scripts/seed-deals.ts) because a local PostgreSQL daemon was not running on the capture host.
+> `deals-desktop.png` and `deals-mobile.png` were captured directly from the live **Vercel + Neon PostgreSQL** deployment. `deals-idempotency-lab.png` shows the interactive sold-out, replay (`200 REPLAYED`), and conflict (`409`) flow captured with Playwright against the production build so the live demo keeps **Bistro Linden** at `24/25` ready for reviewers to click.
 
 ### Partner Capacity Console (`/deals` — Desktop)
 
